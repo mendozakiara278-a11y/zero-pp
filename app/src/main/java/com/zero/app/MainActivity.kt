@@ -20,7 +20,9 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-
+    
+    private TextToSpeech voz;
+    private boolean vozLista = false;
     private TextToSpeech voz;
     private TextView estado;
     private static final int ESCUCHAR = 100;
@@ -29,11 +31,20 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        voz = new TextToSpeech(this, resultado -> {
-            if (resultado == TextToSpeech.SUCCESS) {
-                voz.setLanguage(new Locale("es", "ES"));
-            }
-        });
+       voz = new TextToSpeech(this, resultado -> {
+    if (resultado == TextToSpeech.SUCCESS) {
+
+        int idioma = voz.setLanguage(new Locale("es", "US"));
+
+        if (idioma != TextToSpeech.LANG_MISSING_DATA &&
+            idioma != TextToSpeech.LANG_NOT_SUPPORTED) {
+
+            voz.setPitch(0.85f);
+            voz.setSpeechRate(0.90f);
+            vozLista = true;
+        }
+    }
+});
 
         LinearLayout pantalla = new LinearLayout(this);
         pantalla.setOrientation(LinearLayout.VERTICAL);
@@ -194,4 +205,17 @@ public class MainActivity extends Activity {
         }
         super.onDestroy();
     }
-}
+voz = new TextToSpeech(this, resultado -> {
+    if (resultado == TextToSpeech.SUCCESS) {
+
+        int idioma = voz.setLanguage(new Locale("es", "US"));
+
+        if (idioma != TextToSpeech.LANG_MISSING_DATA &&
+            idioma != TextToSpeech.LANG_NOT_SUPPORTED) {
+
+            voz.setPitch(0.85f);
+            voz.setSpeechRate(0.90f);
+            vozLista = true;
+        }
+    }
+});}
