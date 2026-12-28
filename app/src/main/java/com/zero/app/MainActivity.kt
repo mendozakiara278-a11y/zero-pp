@@ -1,115 +1,197 @@
-package com.zero.app
+package com.agentezero.app;
 
-import android.Manifest
-import android.app.Activity
-import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
-import android.provider.ContactsContract
-import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import org.json.JSONArray
-import org.json.JSONObject
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.view.View;
+import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.animation.ValueAnimator;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import java.util.ArrayList;
+import java.util.Locale;
 
-class MainActivity : Activity() {
-    lateinit var web: WebView
+public class MainActivity extends Activity {
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        requestPermissions(arrayOf(
-            Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
-            Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
-            Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS,
-            Manifest.permission.POST_NOTIFICATIONS
-        ), 1)
+    private TextToSpeech voz;
+    private TextView estado;
+    private static final int ESCUCHAR = 100;
 
-        web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.mediaPlaybackRequiresUserGesture = false
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) {
-                request.grant(request.resources)
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        voz = new TextToSpeech(this, resultado -> {
+            if (resultado == TextToSpeech.SUCCESS) {
+                voz.setLanguage(new Locale("es", "ES"));
             }
-        }
-        web.addJavascriptInterface(Puente(), "AndroidAPI")
-        setContentView(web)
-        web.loadUrl("http://192.168.1.9:5000")
+        });
+
+        LinearLayout pantalla = new LinearLayout(this);
+        pantalla.setOrientation(LinearLayout.VERTICAL);
+        pantalla.setGravity(Gravity.CENTER);
+        pantalla.setBackgroundColor(Color.rgb(4, 10, 28));
+        pantalla.setPadding(25, 25, 25, 25);
+
+        TextView titulo = new TextView(this);
+        titulo.setText("AGENTE ZERO");
+        titulo.setTextColor(Color.CYAN);
+        titulo.setTextSize(28);
+        titulo.setGravity(Gravity.CENTER);
+
+        OrbView esfera = new OrbView();
+        estado = new TextView(this);
+        estado.setText("ZERO ESTÁ EN ESPERA");
+        estado.setTextColor(Color.WHITE);
+        estado.setTextSize(17);
+        estado.setGravity(Gravity.CENTER);
+
+        TextView instruccion = new TextView(this);
+        instruccion.setText("TOCA LA ESFERA PARA HABLAR");
+        instruccion.setTextColor(Color.LTGRAY);
+        instruccion.setTextSize(14);
+        instruccion.setGravity(Gravity.CENTER);
+
+        pantalla.addView(titulo);
+        pantalla.addView(esfera, new LinearLayout.LayoutParams(
+                500, 500));
+        pantalla.addView(estado);
+        pantalla.addView(instruccion);
+
+        setContentView(pantalla);
+
+        esfera.setOnClickListener(v -> escuchar());
     }
 
-    inner class Puente {
-        @JavascriptInterface
-        fun contactos(): String {
-            val lista = JSONArray()
-            val cursor = contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER),
-                null, null, null)
-            cursor?.use {
-                while (it.moveToNext()) {
-                    val c = JSONObject()
-                    c.put("nombre", it.getString(0).lowercase())
-                    c.put("numero", it.getString(1).replace(" ", ""))
-                    lista.put(c)
+    private void escuchar() {
+        estado.setText("ZERO ESTÁ ESCUCHANDO");
+
+        Intent intent = new Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+
+        intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+
+        intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "es-ES");
+
+        try {
+            startActivityForResult(intent, ESCUCHAR);
+        } catch (Exception e) {
+            estado.setText("NO HAY RECONOCIMIENTO DE VOZ");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+            int requestCode, int resultCode, Intent data) {
+
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == ESCUCHAR &&
+                resultCode == RESULT_OK && data != null) {
+
+            ArrayList<String> resultados =
+                    data.getStringArrayListExtra(
+                            RecognizerIntent.EXTRA_RESULTS);
+
+            if (resultados != null && !resultados.isEmpty()) {
+                String texto = resultados.get(0);
+
+                estado.setText("TE ESCUCHÉ: " + texto);
+
+                if (voz != null) {
+                    voz.speak(
+                            "Te escuché decir: " + texto,
+                            TextToSpeech.QUEUE_FLUSH,
+                            null);
                 }
             }
-            return lista.toString()
+        } else {
+            estado.setText("ZERO ESTÁ EN ESPERA");
+        }
+    }
+
+    class OrbView extends View {
+
+        private Paint pincel = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float pulso = 1f;
+
+        public OrbView() {
+            super(MainActivity.this);
+
+            ValueAnimator animacion =
+                    ValueAnimator.ofFloat(0.90f, 1.08f);
+
+            animacion.setDuration(1400);
+            animacion.setRepeatMode(ValueAnimator.REVERSE);
+            animacion.setRepeatCount(ValueAnimator.INFINITE);
+            animacion.setInterpolator(
+                    new AccelerateDecelerateInterpolator());
+
+            animacion.addUpdateListener(a -> {
+                pulso = (float) a.getAnimatedValue();
+                invalidate();
+            });
+
+            animacion.start();
         }
 
-        @JavascriptInterface
-        fun llamar(numero: String) {
-            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$numero")))
-        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
 
-        @JavascriptInterface
-        fun abrirApp(nombre: String): String {
-            val buscado = nombre.lowercase().trim()
-            val apps = packageManager.getInstalledApplications(0)
-            var mejor: String? = null
-            var mejorPuntaje = 0.0
-            for (app in apps) {
-                val etiqueta = packageManager.getApplicationLabel(app).toString().lowercase()
-                val puntaje = when {
-                    etiqueta == buscado -> 1.0
-                    etiqueta.contains(buscado) || buscado.contains(etiqueta) -> 0.8
-                    else -> parecido(buscado, etiqueta)
-                }
-                if (puntaje > mejorPuntaje) { mejorPuntaje = puntaje; mejor = app.packageName }
-            }
-            if (mejor != null && mejorPuntaje > 0.45) {
-                val intent = packageManager.getLaunchIntentForPackage(mejor)
-                if (intent != null) { startActivity(intent); return "ok" }
-            }
-            startActivity(Intent(Intent.ACTION_VIEW,
-                Uri.parse("market://search?q=$nombre&c=apps")))
-            return "playstore"
-        }
+            float x = getWidth() / 2f;
+            float y = getHeight() / 2f;
+            float radio = Math.min(getWidth(), getHeight())
+                    * 0.32f * pulso;
 
-        private fun parecido(a: String, b: String): Double {
-            val comunes = a.toSet().intersect(b.toSet()).size
-            return comunes.toDouble() / maxOf(a.length, b.length)
-        }
+            pincel.setShader(new RadialGradient(
+                    x, y, radio * 1.7f,
+                    new int[]{
+                            Color.WHITE,
+                            Color.CYAN,
+                            Color.BLUE,
+                            Color.TRANSPARENT
+                    },
+                    null,
+                    Shader.TileMode.CLAMP));
 
-        @JavascriptInterface
-        fun pedirInstalar() {
-            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:$packageName")))
+            canvas.drawCircle(x, y, radio * 1.7f, pincel);
+
+            pincel.setShader(new RadialGradient(
+                    x - radio * 0.25f,
+                    y - radio * 0.25f,
+                    radio * 1.2f,
+                    new int[]{
+                            Color.WHITE,
+                            Color.rgb(0, 180, 255),
+                            Color.rgb(0, 30, 150)
+                    },
+                    null,
+                    Shader.TileMode.CLAMP));
+
+            canvas.drawCircle(x, y, radio, pincel);
+
+            pincel.setShader(null);
         }
-        @JavascriptInterface
-        fun pedirArchivos() {
-            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:$packageName")))
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (voz != null) {
+            voz.shutdown();
         }
-        @JavascriptInterface
-        fun pedirEncima() {
-            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")))
-        }
+        super.onDestroy();
     }
 }
